@@ -9,49 +9,35 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    runs-on: macos-15
+  emit:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: v0.0.25
 
       - name: Show runner
-        run: |
-          uname -a
-          sw_vers
-          clang --version | head -1
+        run: uname -a
 
-      - name: Fetch Blood 0.0.25 seed
+      - name: Fetch Blood 0.0.25 Linux x86_64 seed
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/blood-seed.tar.gz" https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-macos-arm64.tar.gz
+          curl -fsSL -o "$RUNNER_TEMP/blood-seed.tar.gz" https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz
           mkdir -p "$RUNNER_TEMP/seed"
           tar -xzf "$RUNNER_TEMP/blood-seed.tar.gz" -C "$RUNNER_TEMP/seed"
           chmod +x "$RUNNER_TEMP/seed/blood"
           "$RUNNER_TEMP/seed/blood" --version
           ls -la "$RUNNER_TEMP/seed"
 
-      - name: Build compiler for Intel macOS (macOS 14.4 floor)
+      - name: Emit macOS x64 LLVM IR and bootstrap script
         env:
           MACOSX_DEPLOYMENT_TARGET: "14.4"
         run: |
           set -x
           "$RUNNER_TEMP/seed/blood" load --stage-only .
-          "$RUNNER_TEMP/seed/blood" build --release --target macos-x64 --lto full blood.drive.main -o "$RUNNER_TEMP/blood-x64"
-          file "$RUNNER_TEMP/blood-x64"
-          lipo -archs "$RUNNER_TEMP/blood-x64"
-
-      - name: Bundle binary and std-store
-        if: always()
-        run: |
-          mkdir -p "$RUNNER_TEMP/out"
-          cp "$RUNNER_TEMP/blood-x64" "$RUNNER_TEMP/out/" 2>/dev/null || true
-          cp -R "$RUNNER_TEMP/seed/std-store" "$RUNNER_TEMP/out/" 2>/dev/null || true
-          ls -la "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/seed/blood" build --release --emit-ir --target x86_64-apple-darwin blood.drive.main -o "$RUNNER_TEMP/ir-macos-x64"
+          ls -la "$RUNNER_TEMP/ir-macos-x64" | head -20
+          head -5 "$RUNNER_TEMP/ir-macos-x64/MANIFEST.txt"
 
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: blood-x64-macos-bundle
-          path: ${{ runner.temp }}/out
+          name: blood-compiler-macos-x64-ir
+          path: ${{ runner.temp }}/ir-macos-x64
           if-no-files-found: error
